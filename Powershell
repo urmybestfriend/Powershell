@@ -1,50 +1,15 @@
-$end = Get-Date
-$start = $end.AddMinutes(-15)
+hostname
+Get-Service -Name PowerBIReportServer
 
-$events = Get-WinEvent -FilterHashtable @{
-    LogName   = 'Security'
-    Id        = 4624,4648
-    StartTime = $start
-    EndTime   = $end
-} -ErrorAction Stop
+$ns = 'root\Microsoft\SqlServer\ReportServer\RS_PBIRS\v15\Admin'
 
-$results = @(foreach ($e in $events) {
-    $d = @{}
-
-    foreach ($n in ([xml]$e.ToXml()).Event.EventData.Data) {
-        $d[$n.Name] = $n.InnerText
-    }
-
-    $p = $d.ProcessName -replace '^.*\\',''
-
-    if ($p -notmatch '^(RSManagement|RSPowerBI)\.exe$') { continue }
-    if ($e.Id -eq 4624 -and $d.LogonType -ne '8') { continue }
-
-    [PSCustomObject]@{
-        EventID = $e.Id
-        Process = $p
-        Account = $d.TargetUserName
-        Time    = $e.TimeCreated
-    }
-})
-
-$results | Group-Object EventID,Process,Account |
-    ForEach-Object {
-        $t = @($_.Group | Sort-Object Time)
-
-        [PSCustomObject]@{
-            EventID = $t[0].EventID
-            Process = $t[0].Process
-            Account = $t[0].Account
-            Count   = $t.Count
-            AvgGapSeconds = if ($t.Count -gt 1) {
-                [math]::Round(
-                    ($t[-1].Time - $t[0].Time).TotalSeconds /
-                    ($t.Count - 1), 2)
-            }
-        }
-    } | Format-Table -AutoSize
-
-if ($results.Count -eq 0) {
-    Write-Warning 'No matching reporting events found.'
-}
+Get-CimInstance -Namespace $ns `
+    -ClassName MSReportServer_ConfigurationSetting |
+    Select-Object DatabaseServerName,
+        DatabaseName,
+        DatabaseLogonType,
+        DatabaseLogonAccount,
+        WindowsServiceIdentityActual,
+        MachineAccountIdentity,
+        IsInitialized |
+    Format-List
