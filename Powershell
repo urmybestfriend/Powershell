@@ -1,31 +1,44 @@
+-- SDESK-337840
+-- Check database restore history for the last 7 days
+
+SELECT TOP (100)
+    SERVERPROPERTY('ServerName') AS Server_Name,
+    rh.destination_database_name AS Database_Name,
+    rh.restore_date AS Restore_Start_Time,
+    CASE rh.restore_type
+        WHEN 'D' THEN 'Full Database'
+        WHEN 'I' THEN 'Differential'
+        WHEN 'L' THEN 'Transaction Log'
+        WHEN 'F' THEN 'File'
+        WHEN 'G' THEN 'Filegroup'
+        ELSE rh.restore_type
+    END AS Restore_Type,
+    rh.recovery AS Recovery_Option
+FROM msdb.dbo.restorehistory rh
+WHERE rh.restore_date >= DATEADD(DAY, -7, GETDATE())
+    AND rh.restore_type IN ('D', 'I')
+ORDER BY rh.restore_date DESC;
+
+-- SDESK-337840
+-- Identify database files and storage locations
+
 SELECT
-    ag.name AS AG_Name,
-    ar.replica_server_name AS Server_Name,
-    ars.role_desc AS Replica_Role,
-    ars.connected_state_desc AS Connection_Status,
-    ar.availability_mode_desc AS Availability_Mode,
-    adc.database_name AS Database_Name,
-    drs.synchronization_state_desc AS Sync_Status,
-    drs.synchronization_health_desc AS Sync_Health,
-    drs.is_suspended AS Is_Suspended,
-    drs.suspend_reason_desc AS Suspend_Reason,
-    drs.log_send_queue_size AS Log_Send_Queue_KB,
-    drs.redo_queue_size AS Redo_Queue_KB,
-    ars.last_connect_error_number AS Last_Error_Number,
-    ars.last_connect_error_timestamp AS Last_Error_Time,
-    ars.last_connect_error_description AS Last_Error_Description,
-    ar.endpoint_url AS Endpoint_URL
-FROM sys.availability_groups ag
-JOIN sys.availability_replicas ar
-    ON ag.group_id = ar.group_id
-JOIN sys.availability_databases_cluster adc
-    ON ag.group_id = adc.group_id
-LEFT JOIN sys.dm_hadr_availability_replica_states ars
-    ON ar.replica_id = ars.replica_id
-    AND ar.group_id = ars.group_id
-LEFT JOIN sys.dm_hadr_database_replica_states drs
-    ON ar.replica_id = drs.replica_id
-    AND adc.group_database_id = drs.group_database_id
-WHERE ag.name = N'AG0506'
-    AND adc.database_name = N'webiz_stg'
-ORDER BY ar.replica_server_name;
+    SERVERPROPERTY('ServerName') AS Server_Name,
+    DB_NAME(mf.database_id) AS Database_Name,
+    mf.name AS Logical_File_Name,
+    mf.type_desc AS File_Type,
+    mf.physical_name AS Physical_Path,
+    vs.volume_mount_point AS Drive,
+    CAST(mf.size / 131072.0 AS DECIMAL(18,2))
+        AS File_Size_GiB,
+    CAST(vs.total_bytes / 1073741824.0 AS DECIMAL(18,2))
+        AS Drive_Size_GiB,
+    CAST(vs.available_bytes / 1073741824.0 AS DECIMAL(18,2))
+        AS Free_Space_GiB
+FROM sys.master_files mf
+OUTER APPLY sys.dm_os_volume_stats(
+    mf.database_id,
+    mf.file_id
+) vs
+WHERE mf.database_id > 4
+ORDER BY Database_Name, File_Type;
