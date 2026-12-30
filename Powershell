@@ -1,6 +1,3 @@
--- SDESK-337840
--- Check database restore history for the last 7 days
-
 SELECT TOP (100)
     SERVERPROPERTY('ServerName') AS Server_Name,
     rh.destination_database_name AS Database_Name,
@@ -18,9 +15,6 @@ FROM msdb.dbo.restorehistory rh
 WHERE rh.restore_date >= DATEADD(DAY, -7, GETDATE())
     AND rh.restore_type IN ('D', 'I')
 ORDER BY rh.restore_date DESC;
-
--- SDESK-337840
--- Identify database files and storage locations
 
 SELECT
     SERVERPROPERTY('ServerName') AS Server_Name,
