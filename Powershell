@@ -1,38 +1,20 @@
-SELECT TOP (100)
-    SERVERPROPERTY('ServerName') AS Server_Name,
-    rh.destination_database_name AS Database_Name,
-    rh.restore_date AS Restore_Start_Time,
-    CASE rh.restore_type
-        WHEN 'D' THEN 'Full Database'
-        WHEN 'I' THEN 'Differential'
-        WHEN 'L' THEN 'Transaction Log'
-        WHEN 'F' THEN 'File'
-        WHEN 'G' THEN 'Filegroup'
-        ELSE rh.restore_type
-    END AS Restore_Type,
-    rh.recovery AS Recovery_Option
-FROM msdb.dbo.restorehistory rh
-WHERE rh.restore_date >= DATEADD(DAY, -7, GETDATE())
-    AND rh.restore_type IN ('D', 'I')
-ORDER BY rh.restore_date DESC;
+-- SDESK-337840
+-- Identify server and available restore history
 
 SELECT
     SERVERPROPERTY('ServerName') AS Server_Name,
-    DB_NAME(mf.database_id) AS Database_Name,
-    mf.name AS Logical_File_Name,
-    mf.type_desc AS File_Type,
-    mf.physical_name AS Physical_Path,
-    vs.volume_mount_point AS Drive,
-    CAST(mf.size / 131072.0 AS DECIMAL(18,2))
-        AS File_Size_GiB,
-    CAST(vs.total_bytes / 1073741824.0 AS DECIMAL(18,2))
-        AS Drive_Size_GiB,
-    CAST(vs.available_bytes / 1073741824.0 AS DECIMAL(18,2))
-        AS Free_Space_GiB
-FROM sys.master_files mf
-OUTER APPLY sys.dm_os_volume_stats(
-    mf.database_id,
-    mf.file_id
-) vs
-WHERE mf.database_id > 4
-ORDER BY Database_Name, File_Type;
+    GETDATE() AS Server_Time,
+    COUNT_BIG(*) AS Total_Restore_Records,
+    MIN(restore_date) AS Oldest_Restore,
+    MAX(restore_date) AS Latest_Restore
+FROM msdb.dbo.restorehistory;
+
+-- Show the latest 30 restore operations
+
+SELECT TOP (30)
+    SERVERPROPERTY('ServerName') AS Server_Name,
+    destination_database_name AS Database_Name,
+    restore_date AS Restore_Date,
+    restore_type AS Restore_Type
+FROM msdb.dbo.restorehistory
+ORDER BY restore_date DESC;
