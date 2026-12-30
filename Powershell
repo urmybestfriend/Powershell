@@ -1,15 +1,31 @@
-hostname
-Get-Service -Name PowerBIReportServer
-
-$ns = 'root\Microsoft\SqlServer\ReportServer\RS_PBIRS\v15\Admin'
-
-Get-CimInstance -Namespace $ns `
-    -ClassName MSReportServer_ConfigurationSetting |
-    Select-Object DatabaseServerName,
-        DatabaseName,
-        DatabaseLogonType,
-        DatabaseLogonAccount,
-        WindowsServiceIdentityActual,
-        MachineAccountIdentity,
-        IsInitialized |
-    Format-List
+SELECT
+    ag.name AS AG_Name,
+    ar.replica_server_name AS Server_Name,
+    ars.role_desc AS Replica_Role,
+    ars.connected_state_desc AS Connection_Status,
+    ar.availability_mode_desc AS Availability_Mode,
+    adc.database_name AS Database_Name,
+    drs.synchronization_state_desc AS Sync_Status,
+    drs.synchronization_health_desc AS Sync_Health,
+    drs.is_suspended AS Is_Suspended,
+    drs.suspend_reason_desc AS Suspend_Reason,
+    drs.log_send_queue_size AS Log_Send_Queue_KB,
+    drs.redo_queue_size AS Redo_Queue_KB,
+    ars.last_connect_error_number AS Last_Error_Number,
+    ars.last_connect_error_timestamp AS Last_Error_Time,
+    ars.last_connect_error_description AS Last_Error_Description,
+    ar.endpoint_url AS Endpoint_URL
+FROM sys.availability_groups ag
+JOIN sys.availability_replicas ar
+    ON ag.group_id = ar.group_id
+JOIN sys.availability_databases_cluster adc
+    ON ag.group_id = adc.group_id
+LEFT JOIN sys.dm_hadr_availability_replica_states ars
+    ON ar.replica_id = ars.replica_id
+    AND ar.group_id = ars.group_id
+LEFT JOIN sys.dm_hadr_database_replica_states drs
+    ON ar.replica_id = drs.replica_id
+    AND adc.group_database_id = drs.group_database_id
+WHERE ag.name = N'AG0506'
+    AND adc.database_name = N'webiz_stg'
+ORDER BY ar.replica_server_name;
