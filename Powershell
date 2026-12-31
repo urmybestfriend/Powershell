@@ -1,4 +1,14 @@
-EXEC master.sys.sp_readerrorlog
-    0, 1, N'webiz_stg', N'has been suspended';
-EXEC master.sys.sp_readerrorlog
-    0, 1, N'connection timeout', N'availability replica';
+SELECT
+    SERVERPROPERTY('ServerName') AS Server_Name,
+    SYSDATETIMEOFFSET() AS Server_Time,
+    DB_NAME(database_id) AS Database_Name,
+    synchronization_state_desc AS Sync_Status,
+    synchronization_health_desc AS Sync_Health,
+    is_suspended AS Is_Suspended,
+    suspend_reason_desc AS Suspend_Reason,
+    redo_queue_size AS Redo_Queue_KB,
+    redo_rate AS Redo_Rate_KB_Sec,
+    last_redone_time AS Last_Redone_Time
+FROM sys.dm_hadr_database_replica_states
+WHERE is_local = 1
+  AND database_id = DB_ID(N'webiz_stg');
