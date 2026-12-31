@@ -1,20 +1,8 @@
--- SDESK-337840
--- Identify server and available restore history
-
 SELECT
     SERVERPROPERTY('ServerName') AS Server_Name,
-    GETDATE() AS Server_Time,
+    DB_NAME() AS Current_Database,
+    SYSDATETIMEOFFSET() AS Server_Time,
     COUNT_BIG(*) AS Total_Restore_Records,
     MIN(restore_date) AS Oldest_Restore,
     MAX(restore_date) AS Latest_Restore
 FROM msdb.dbo.restorehistory;
-
--- Show the latest 30 restore operations
-
-SELECT TOP (30)
-    SERVERPROPERTY('ServerName') AS Server_Name,
-    destination_database_name AS Database_Name,
-    restore_date AS Restore_Date,
-    restore_type AS Restore_Type
-FROM msdb.dbo.restorehistory
-ORDER BY restore_date DESC;
