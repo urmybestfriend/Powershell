@@ -1,9 +1,4 @@
-
 EXEC master.sys.sp_readerrorlog
-    0, 1, N'I/O requests taking longer', N'F:\';
-
+    0, 1, N'webiz_stg', N'has been suspended';
 EXEC master.sys.sp_readerrorlog
-    0, 1, N'webiz_stg', N'suspended';
-
-EXEC master.sys.sp_readerrorlog
-    0, 1, N'connection timeout';
+    0, 1, N'connection timeout', N'availability replica';
