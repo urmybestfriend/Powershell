@@ -1,32 +1,52 @@
-SELECT
-    SERVERPROPERTY('ServerName') AS Server_Name,
-    d.name AS Database_Name,
-    d.state_desc AS Database_Status,
-    mf.name AS Logical_File_Name,
-    mf.type_desc AS File_Type,
-    mf.physical_name AS Physical_File_Path,
-    vs.volume_mount_point AS Drive,
-    vs.volume_id AS Volume_ID,
-    CAST(mf.size / 131072.0 AS DECIMAL(18,2))
-        AS File_Size_GB,
-    CAST(vs.total_bytes / 1073741824.0 AS DECIMAL(18,2))
-        AS Total_Disk_GB,
-    CAST(vs.available_bytes / 1073741824.0 AS DECIMAL(18,2))
-        AS Free_Disk_GB,
-    CAST(
-        100.0 * vs.available_bytes
-        / NULLIF(vs.total_bytes, 0)
-        AS DECIMAL(10,2)
-    ) AS Free_Disk_Percent
-FROM sys.master_files AS mf
-INNER JOIN sys.databases AS d
-    ON mf.database_id = d.database_id
-OUTER APPLY sys.dm_os_volume_stats(
-    mf.database_id,
-    mf.file_id
-) AS vs
-WHERE d.name IN (
-    N'webiz_stg',
-    N'webiz_oltp_datamart'
-)
-ORDER BY d.name, mf.file_id;
+-- in restorehistory will not appear here.
+BEGIN TRY
+    ;WITH restores AS
+    (
+        SELECT rh.restore_history_id, rh.restore_date
+        FROM msdb.dbo.restorehistory AS rh
+        WHERE rh.destination_database_name = @Mart
+          AND rh.restore_type = 'D'
+          AND rh.restore_date >= @Start AND rh.restore_date < @EndExclusive
+    ),
+    steps AS
+    (
+        SELECT j.name AS job_name, h.step_id, h.step_name, h.run_status,
+               h.retries_attempted, h.sql_message_id, h.instance_id,
+               DATEADD(SECOND, (h.run_time / 10000) * 3600
+                     + ((h.run_time / 100) % 100) * 60 + h.run_time % 100,
+                     TRY_CONVERT(datetime2(0), CONVERT(char(8), h.run_date), 112))
+                   AS step_start,
+               (h.run_duration / 10000) * 3600
+                 + ((h.run_duration / 100) % 100) * 60
+                 + h.run_duration % 100 AS duration_seconds
+        FROM msdb.dbo.sysjobhistory AS h
+        JOIN msdb.dbo.sysjobs AS j ON j.job_id = h.job_id
+        WHERE h.step_id > 0 AND h.run_status IN (0,1,2,3)
+          -- Include steps starting the previous day, even before midnight.
+          AND h.run_date >= CONVERT(int, CONVERT(char(8), DATEADD(DAY,-1,@Start),112))
+          AND h.run_date < CONVERT(int, CONVERT(char(8), @EndExclusive,112))
+    ),
+    windows_local AS
+    (
+        SELECT s.*, DATEADD(SECOND, s.duration_seconds, s.step_start) AS step_end
+        FROM steps AS s
+    )
+    SELECT r.restore_history_id AS restore_id, r.restore_date AS restore_start_local,
+           w.job_name AS candidate_job, w.step_id, w.step_name,
+           w.step_start AS step_start_local, w.step_end AS approx_step_end_local,
+           w.duration_seconds AS step_seconds,
+           CASE w.run_status WHEN 0 THEN N'Failed' WHEN 1 THEN N'Succeeded'
+                WHEN 2 THEN N'Retry' WHEN 3 THEN N'Canceled'
+                ELSE N'No visible match' END AS step_result,
+           w.retries_attempted, w.sql_message_id
+    FROM restores AS r
+    LEFT JOIN windows_local AS w
+      -- One second of tolerance on either side for Agent's whole-second timestamps.
+      ON r.restore_date >= DATEADD(SECOND, -1, w.step_start)
+     AND r.restore_date <= DATEADD(SECOND, 1, w.step_end)
+    ORDER BY r.restore_date DESC, r.restore_history_id DESC, w.step_start, w.instance_id;
+END TRY
+BEGIN CATCH
+    SELECT ERROR_NUMBER() AS error_number,
+           N'Ask the job owner or DBA for restore and step history, Dec 23-31, 2026.' AS next_step;
+END CATCH;
