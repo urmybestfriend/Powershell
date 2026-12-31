@@ -1,8 +1,19 @@
+-- SDESK-337840
+-- Identify all recorded restore operations
+
 SELECT
     SERVERPROPERTY('ServerName') AS Server_Name,
-    DB_NAME() AS Current_Database,
-    SYSDATETIMEOFFSET() AS Server_Time,
-    COUNT_BIG(*) AS Total_Restore_Records,
-    MIN(restore_date) AS Oldest_Restore,
-    MAX(restore_date) AS Latest_Restore
-FROM msdb.dbo.restorehistory;
+    rh.restore_history_id AS Restore_ID,
+    rh.destination_database_name AS Database_Name,
+    rh.restore_date AS Restore_Start_Time,
+    CASE rh.restore_type
+        WHEN 'D' THEN 'Full Database'
+        WHEN 'I' THEN 'Differential'
+        WHEN 'L' THEN 'Transaction Log'
+        WHEN 'F' THEN 'File'
+        WHEN 'G' THEN 'Filegroup'
+        WHEN 'V' THEN 'Verify Only'
+        ELSE 'Other'
+    END AS Restore_Type
+FROM msdb.dbo.restorehistory AS rh
+ORDER BY rh.restore_date DESC;
