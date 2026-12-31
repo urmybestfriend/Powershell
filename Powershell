@@ -1,4 +1,6 @@
--- in restorehistory will not appear here.
+DECLARE @Start DATE = '20261223';
+DECLARE @EndExclusive DATE = '20270101';
+DECLARE @Mart SYSNAME = N'webiz_oltp_datamart';
 BEGIN TRY
     ;WITH restores AS
     (
